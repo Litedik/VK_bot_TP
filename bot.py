@@ -1,0 +1,358 @@
+# bot.py - Основная логика VK-бота (+ админ-панель: Статус, Пользователи, уведомления админам)
+
+from datetime import datetime
+from vk_api.longpoll import VkLongPoll, VkEventType
+from vk_api.keyboard import VkKeyboard, VkKeyboardColor
+
+from config import (
+    GROUP_LINK, ADMIN_IDS, CHAT_INTERVAL, FORECAST_INTERVAL, FANTASY_INTERVAL,
+    STATE_CONSENT, STATE_CHECK_SUB, STATE_WAIT_CODE,
+    STATE_LINKED, STATE_SETTINGS, STATE_SETTINGS_REMINDERS,
+    STATE_SETTINGS_FANTASY, STATE_UNLINK_CONFIRM
+)
+from database import (
+    init_db, get_user_state, set_user_state, save_linked_user,
+    get_linked_user_by_vk_id, delete_user_data, is_user_linked,
+    get_notification_settings, toggle_notification_setting,
+    get_linked_users_count, get_recent_linked_users
+)
+from vk_api_handler import vk_session, check_subscription, send_message, get_vk_login
+from site_api import link_account_on_site, unlink_account_on_site
+from keyboards import (
+    create_consent_keyboard, create_subscription_keyboard,
+    create_link_keyboard, create_main_keyboard,
+    create_settings_keyboard, create_settings_reminders_keyboard,
+    create_fantasy_reminders_keyboard,
+    create_profile_keyboard, create_unlink_confirm_keyboard,
+    create_admin_main_keyboard, create_admin_back_keyboard
+)
+from scheduler import start_scheduler
+import bot_stats
+from logger import logger
+
+longpoll = VkLongPoll(vk_session)
+
+KIND_RU = {'chat': 'чат', 'forecasts': 'прогнозы', 'fantasy': 'фэнтези'}
+
+
+def is_admin(user_id):
+    return user_id in ADMIN_IDS
+
+
+def main_keyboard_for(user_id):
+    return create_admin_main_keyboard() if is_admin(user_id) else create_main_keyboard()
+
+
+# ============================================
+# ⭐ УВЕДОМЛЕНИЯ АДМИНАМ
+# ============================================
+
+def notify_admins(text, keyboard=None):
+    for admin_id in ADMIN_IDS:
+        try:
+            send_message(admin_id, text, keyboard)
+        except Exception as e:
+            logger.error(f"Не удалось уведомить админа {admin_id}: {e}")
+
+
+def notify_admins_link(vk_id, site_id, site_name):
+    kb = VkKeyboard(one_time=True)
+    kb.add_openlink_button('🌐 Открыть сайт', 'https://trubnik.info')
+    msg = (f"👤 Профиль привязан\n——————————————\n"
+           f"VK ID: {vk_id}\nПрофиль сайта: {site_name} (ID {site_id})")
+    notify_admins(msg, kb.get_keyboard())
+
+
+def notify_admins_unlink(vk_id, site_id, site_name):
+    kb = VkKeyboard(one_time=True)
+    kb.add_openlink_button('🌐 Открыть сайт', 'https://trubnik.info')
+    msg = (f"🔓 Профиль отвязан\n——————————————\n"
+           f"VK ID: {vk_id}\nПрофиль сайта: {site_name or '?'} (ID {site_id if site_id is not None else '?'})")
+    notify_admins(msg, kb.get_keyboard())
+
+
+# ============================================
+# ⭐ АДМИН-ЭКРАНЫ
+# ============================================
+
+def show_status_screen(user_id):
+    stats = bot_stats.get_stats()
+    now = datetime.now(bot_stats.EKB_TZ)
+    msg = (
+        f"📊 Состояние бота\n——————————————\n"
+        f"Время: Екатеринбург (UTC+5), сейчас {now.strftime('%d.%m.%Y %H:%M:%S')}\n\n"
+        f"Последняя проверка чата: {bot_stats.fmt_dt(stats['chat'])}\n"
+        f"Последняя проверка прогнозов: {bot_stats.fmt_dt(stats['forecasts'])}\n"
+        f"Последняя проверка фэнтези: {bot_stats.fmt_dt(stats['fantasy'])}\n"
+    )
+    err = stats['last_error']
+    if err:
+        dt, kind, text = err
+        msg += f"Последняя ошибка: {bot_stats.fmt_dt(dt)} | {KIND_RU.get(kind, kind)}: {text}\n"
+    else:
+        msg += "Последняя ошибка: нет\n"
+    msg += (f"\nИнтервал опроса: чат каждые {CHAT_INTERVAL} с, "
+            f"прогнозы каждые {FORECAST_INTERVAL} с, фэнтези каждые {FANTASY_INTERVAL} с.")
+    send_message(user_id, msg, create_admin_back_keyboard())
+    logger.info(f"[{user_id}] Админ открыл Статус")
+
+
+def show_users_screen(user_id):
+    count = get_linked_users_count()
+    recent = get_recent_linked_users(5)
+    msg = f"👥 Пользователи\n——————————————\nПривязано профилей: {count}\n\n"
+    if recent:
+        msg += "Последние привязанные профили:\n"
+        for u in recent:
+            msg += f"• {u['site_name']} (ID сайта {u['site_id']}, VK {u['vk_id']})\n"
+    else:
+        msg += "Пока никто не привязан."
+    send_message(user_id, msg, create_admin_back_keyboard())
+    logger.info(f"[{user_id}] Админ открыл Пользователи")
+
+
+# ============================================
+# ОБЫЧНЫЕ ЭКРАНЫ
+# ============================================
+
+def show_consent_screen(user_id):
+    set_user_state(user_id, STATE_CONSENT)
+    msg = "👋 Привет! Я официальный бот ХК «СКА-Уральский Трубник».\n\nДля работы с ботом нам необходимо обрабатывать ваши данные (VK ID, имя профиля).\n\n❓ Разрешаете ли вы обработку ваших персональных данных?"
+    send_message(user_id, msg, create_consent_keyboard())
+
+
+def show_subscription_screen(user_id):
+    if check_subscription(user_id):
+        show_link_screen(user_id)
+    else:
+        send_message(user_id, f"⚠️ Вы еще не подписаны на нашу группу.\nПожалуйста, подпишитесь: {GROUP_LINK}\n\nЗатем нажмите кнопку ниже.", create_subscription_keyboard())
+
+
+def show_link_screen(user_id):
+    set_user_state(user_id, STATE_WAIT_CODE)
+    msg = "✅ Отлично, подписка подтверждена! Спасибо, что болеете за Русский хоккей!\n\n🔗 Теперь давайте свяжем ваш профиль ВК с аккаунтом на сайте trubnik.info.\n\n👇 Нажмите кнопку ниже, чтобы перейти на страницу генерации кода.\nПосле получения кода — отправьте его мне следующим сообщением."
+    send_message(user_id, msg, create_link_keyboard())
+
+
+def show_main_screen(user_id):
+    user_data = get_linked_user_by_vk_id(user_id)
+    display_name = user_data['site_name'] if user_data and user_data['site_name'] else (user_data['vk_login'] if user_data else 'друг')
+    msg = f"👋 Рад вас снова видеть, {display_name}!\nВаш аккаунт связан с сайтом.\n\nВыберите действие в меню ниже:"
+    send_message(user_id, msg, main_keyboard_for(user_id))
+
+
+def show_profile_screen(user_id):
+    user_data = get_linked_user_by_vk_id(user_id)
+    settings = get_notification_settings(user_id)
+    if user_data:
+        msg = f"👤 Ваш профиль\n\n🆔 VK ID: {user_data['vk_id']}\n🌐 ID на сайте: {user_data['site_id']}\n👤 Ник на сайте: {user_data['site_name']}\n🔗 Логин ВК: @{user_data['vk_login']}\n📅 Привязан: {user_data['linked_at']}\n\n"
+        msg += "🔔 Активные уведомления:\n"
+        notifs = []
+        if settings['notify_forecast']: notifs.append("📊 Прогнозы")
+        if settings['notify_chat']: notifs.append("💬 Сообщения в командном чате")
+        if settings['notify_fantasy']: notifs.append("🏑 Фэнтези")
+        msg += "   ✅ " + ", ".join(notifs) + "\n" if notifs else "   ❌ Все уведомления отключены\n"
+
+        if settings['notify_forecast']:
+            msg += "\n⏰ Напоминания о матчах:\n"
+            reminders = [f"{h}ч" for h, key in [(1,'notify_1h'), (2,'notify_2h'), (5,'notify_5h'), (12,'notify_12h'), (24,'notify_24h')] if settings[key]]
+            msg += f"   ✅ За {', '.join(reminders)} до начала\n" if reminders else "   ❌ Отключены\n"
+
+        if settings['notify_fantasy']:
+            msg += "\n🏑 Напоминания о фэнтези (до дедлайна):\n"
+            fr = [f"{h}ч" for h, key in [(1,'notify_fantasy_1h'), (2,'notify_fantasy_2h'), (3,'notify_fantasy_3h'), (6,'notify_fantasy_6h'), (12,'notify_fantasy_12h'), (24,'notify_fantasy_24h')] if settings[key]]
+            msg += f"   ✅ За {', '.join(fr)}\n" if fr else "   ❌ Отключены\n"
+
+        msg += "\n⚠️ Если вы хотите отвязать аккаунт, нажмите кнопку ниже."
+    else:
+        msg = "👤 Информация о профиле недоступна."
+    send_message(user_id, msg, create_profile_keyboard())
+
+
+def show_settings_screen(user_id):
+    set_user_state(user_id, STATE_SETTINGS)
+    settings = get_notification_settings(user_id)
+    msg = "⚙️ Настройки уведомлений\n\nНажмите на кнопку, чтобы включить или отключить уведомление.\n\n📊 — новые прогнозы на матчи\n💬 — сообщения в командном чате\n🏑 — напоминания о фэнтези (сборка/заявка команды)"
+    send_message(user_id, msg, create_settings_keyboard(settings))
+
+
+def show_reminders_screen(user_id):
+    set_user_state(user_id, STATE_SETTINGS_REMINDERS)
+    settings = get_notification_settings(user_id)
+    msg = "⏰ Напоминания о матчах\n\nВыберите, за сколько часов до начала матча получать напоминание.\n\n💡 Можно включить несколько вариантов одновременно!"
+    send_message(user_id, msg, create_settings_reminders_keyboard(settings))
+
+
+def show_fantasy_reminders_screen(user_id):
+    set_user_state(user_id, STATE_SETTINGS_FANTASY)
+    settings = get_notification_settings(user_id)
+    msg = "🏑 Напоминания о фэнтези\n\nВыберите, за сколько часов до дедлайна получать напоминание о несобранной или незаявленной команде.\n\n💡 Можно включить несколько вариантов одновременно!"
+    send_message(user_id, msg, create_fantasy_reminders_keyboard(settings))
+
+
+def main():
+    logger.info("=" * 50)
+    logger.info("🤖 Бот ХК Трубник запускается...")
+    logger.info(f"👑 Админы: {ADMIN_IDS}")
+    logger.info("=" * 50)
+    init_db()
+    start_scheduler()
+    logger.info("⏳ Ожидание сообщений...")
+
+    for event in longpoll.listen():
+        if event.type == VkEventType.MESSAGE_NEW and event.to_me:
+            user_id = event.user_id
+            text = event.text.strip()
+            state = get_user_state(user_id)
+            text_lower = text.lower()
+
+            if text_lower in ['/start', 'в меню', '🏠 в меню', 'меню', 'начало', 'старт', '🏠в меню', '🔙 назад в меню', '🔙 в главное меню', 'в главное меню']:
+                if is_user_linked(user_id):
+                    set_user_state(user_id, STATE_LINKED)
+                    show_main_screen(user_id)
+                elif state in [STATE_CHECK_SUB, STATE_WAIT_CODE]:
+                    show_subscription_screen(user_id) if state == STATE_CHECK_SUB else show_link_screen(user_id)
+                else:
+                    show_consent_screen(user_id)
+                continue
+
+            if state == STATE_CONSENT:
+                if text_lower in ['да', '✅ да', 'да, согласен', '✅ да, согласен', 'согласен', 'yes']:
+                    set_user_state(user_id, STATE_CHECK_SUB)
+                    show_subscription_screen(user_id)
+                else:
+                    delete_user_data(user_id)
+                    send_message(user_id, "Мы уважаем ваше решение. Ваши данные удалены.", create_consent_keyboard())
+                continue
+
+            if text_lower in ['отказаться', '❌ отказаться']:
+                delete_user_data(user_id)
+                send_message(user_id, "Мы удалили ваши данные.", create_consent_keyboard())
+                continue
+
+            if text_lower in ['я подписался', '✅ я подписался', 'проверить подписку']:
+                state = STATE_CHECK_SUB
+
+            if state == STATE_CHECK_SUB:
+                show_subscription_screen(user_id)
+            elif state == STATE_WAIT_CODE:
+                user_code = text.strip()
+                send_message(user_id, "⏳ Проверяю код и связываю аккаунты...")
+                vk_login = get_vk_login(user_id)
+                success, msg, site_id, site_name = link_account_on_site('vk', user_id, user_code)
+                if success and site_id:
+                    if save_linked_user(user_id, site_id, vk_login, site_name, user_code):
+                        set_user_state(user_id, STATE_LINKED)
+                        logger.info(f"[{user_id}] 🎉 УСПЕШНАЯ ПРИВЯЗКА: site_id={site_id}")
+                        notify_admins_link(user_id, site_id, site_name)  # ⭐ уведомление админам
+                        send_message(user_id, f"🎉 Готово, {site_name}!\n\nВаш аккаунт успешно связан с сайтом.\n🆔 Ваш ID на сайте: {site_id}\n\nТеперь вам доступны персональные уведомления!", main_keyboard_for(user_id))
+                    else:
+                        send_message(user_id, "❌ Не удалось сохранить данные.", create_link_keyboard())
+                else:
+                    send_message(user_id, f"❌ Не удалось связать аккаунты. {msg}", create_link_keyboard())
+            elif state == STATE_LINKED:
+                if text_lower in ['⚙️ настройки уведомлений', 'настройки уведомлений', 'настройки']:
+                    show_settings_screen(user_id)
+                elif text_lower in ['🔗 мой профиль', 'мой профиль', 'профиль']:
+                    show_profile_screen(user_id)
+                elif text_lower in ['🔓 отвязать аккаунт', 'отвязать аккаунт', 'отвязать']:
+                    set_user_state(user_id, STATE_UNLINK_CONFIRM)
+                    send_message(user_id, "⚠️ Вы действительно хотите отвязать свой аккаунт от сайта?\n\nПосле этого вы перестанете получать персональные уведомления, а все ваши данные будут удалены из бота.", create_unlink_confirm_keyboard())
+                # ⭐ АДМИН-КНОПКИ (обычные пользователи их не видят и не могут открыть)
+                elif text_lower in ['📊 статус', 'статус']:
+                    if is_admin(user_id):
+                        show_status_screen(user_id)
+                    else:
+                        show_main_screen(user_id)
+                elif text_lower in ['👥 пользователи', 'пользователи']:
+                    if is_admin(user_id):
+                        show_users_screen(user_id)
+                    else:
+                        show_main_screen(user_id)
+                elif text_lower in ['🔙 назад', 'назад']:
+                    show_main_screen(user_id)
+                else:
+                    show_main_screen(user_id)
+            elif state == STATE_SETTINGS:
+                setting_map = {
+                    '📊 прогнозы: ✅': 'notify_forecast', '📊 прогнозы: ❌': 'notify_forecast',
+                    '💬 сообщения чата: ✅': 'notify_chat', '💬 сообщения чата: ❌': 'notify_chat',
+                    '🏑 фэнтези: ✅': 'notify_fantasy', '🏑 фэнтези: ❌': 'notify_fantasy',
+                }
+                setting_name = setting_map.get(text_lower)
+                if setting_name:
+                    toggle_notification_setting(user_id, setting_name)
+                    show_settings_screen(user_id)
+                elif text_lower in ['⏰ напоминания о матчах →', '⏰ напоминания о матчах']:
+                    if get_notification_settings(user_id)['notify_forecast']:
+                        show_reminders_screen(user_id)
+                    else:
+                        send_message(user_id, "⚠️ Сначала включите уведомления о прогнозах, чтобы настроить время напоминаний.", create_settings_keyboard(get_notification_settings(user_id)))
+                elif text_lower in ['🏑 напоминания о фэнтези →', '🏑 напоминания о фэнтези']:
+                    if get_notification_settings(user_id)['notify_fantasy']:
+                        show_fantasy_reminders_screen(user_id)
+                    else:
+                        send_message(user_id, "⚠️ Сначала включите уведомления о фэнтези, чтобы настроить время напоминаний.", create_settings_keyboard(get_notification_settings(user_id)))
+                elif text_lower in ['🔙 назад в меню', 'назад в меню']:
+                    set_user_state(user_id, STATE_LINKED)
+                    show_main_screen(user_id)
+                else:
+                    show_settings_screen(user_id)
+            elif state == STATE_SETTINGS_REMINDERS:
+                setting_map = {
+                    '🔔 за 1 час: ✅': 'notify_1h', '🔔 за 1 час: ❌': 'notify_1h',
+                    '🔔 за 2 часа: ✅': 'notify_2h', '🔔 за 2 часа: ❌': 'notify_2h',
+                    '🔔 за 5 часов: ✅': 'notify_5h', '🔔 за 5 часов: ❌': 'notify_5h',
+                    '🔔 за 12 часов: ✅': 'notify_12h', '🔔 за 12 часов: ❌': 'notify_12h',
+                    '🔔 за 24 часа: ✅': 'notify_24h', '🔔 за 24 часа: ❌': 'notify_24h',
+                }
+                setting_name = setting_map.get(text_lower)
+                if setting_name:
+                    toggle_notification_setting(user_id, setting_name)
+                    show_reminders_screen(user_id)
+                elif text_lower in ['🔙 к настройкам', 'к настройкам']:
+                    show_settings_screen(user_id)
+                else:
+                    show_reminders_screen(user_id)
+            elif state == STATE_SETTINGS_FANTASY:
+                setting_map = {
+                    '🔔 за 1 час: ✅': 'notify_fantasy_1h', '🔔 за 1 час: ❌': 'notify_fantasy_1h',
+                    '🔔 за 2 часа: ✅': 'notify_fantasy_2h', '🔔 за 2 часа: ❌': 'notify_fantasy_2h',
+                    '🔔 за 3 часа: ✅': 'notify_fantasy_3h', '🔔 за 3 часа: ❌': 'notify_fantasy_3h',
+                    '🔔 за 6 часов: ✅': 'notify_fantasy_6h', '🔔 за 6 часов: ❌': 'notify_fantasy_6h',
+                    '🔔 за 12 часов: ✅': 'notify_fantasy_12h', '🔔 за 12 часов: ❌': 'notify_fantasy_12h',
+                    '🔔 за 24 часа: ✅': 'notify_fantasy_24h', '🔔 за 24 часа: ❌': 'notify_fantasy_24h',
+                }
+                setting_name = setting_map.get(text_lower)
+                if setting_name:
+                    toggle_notification_setting(user_id, setting_name)
+                    show_fantasy_reminders_screen(user_id)
+                elif text_lower in ['✅ готово', 'готово']:
+                    show_settings_screen(user_id)
+                else:
+                    show_fantasy_reminders_screen(user_id)
+            elif state == STATE_UNLINK_CONFIRM:
+                if text_lower in ['✅ да, отвязать', 'да, отвязать', 'да']:
+                    user_data = get_linked_user_by_vk_id(user_id)  # ⭐ запоминаем ДО удаления
+                    delete_user_data(user_id)
+                    success, msg, affected = unlink_account_on_site('vk', user_id)
+                    if success:
+                        logger.info(f"[{user_id}] Сайт очистил vk_id (затронуто строк: {affected})")
+                    logger.warning(f"[{user_id}] ПОЛЬЗОВАТЕЛЬ ОТВЯЗАЛ АККАУНТ")
+                    # ⭐ уведомление админам
+                    notify_admins_unlink(user_id,
+                                         user_data['site_id'] if user_data else None,
+                                         user_data['site_name'] if user_data else None)
+                    send_message(user_id, "Ваш аккаунт успешно отвязан. Все данные удалены.", create_consent_keyboard())
+                else:
+                    set_user_state(user_id, STATE_LINKED)
+                    show_main_screen(user_id)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except KeyboardInterrupt:
+        logger.info("🛑 Бот остановлен пользователем (Ctrl+C)")
+    except Exception as e:
+        logger.critical(f"💥 Критическая ошибка бота: {e}", exc_info=True)

@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Привязка бота ВКонтакте - СКА-Уральский Трубник</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu,
+          Cantarell, sans-serif;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+      }
+
+      .container {
+        background: white;
+        border-radius: 20px;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        max-width: 600px;
+        width: 100%;
+        padding: 40px;
+      }
+
+      .header {
+        text-align: center;
+        margin-bottom: 30px;
+      }
+
+      .header h1 {
+        color: #333;
+        font-size: 28px;
+        margin-bottom: 10px;
+      }
+
+      .header p {
+        color: #666;
+        font-size: 16px;
+      }
+
+      .instructions {
+        background: #f8f9fa;
+        border-left: 4px solid #667eea;
+        padding: 20px;
+        margin-bottom: 30px;
+        border-radius: 8px;
+      }
+
+      .instructions h2 {
+        color: #333;
+        font-size: 20px;
+        margin-bottom: 15px;
+      }
+
+      .instructions ol {
+        margin-left: 20px;
+        color: #555;
+        line-height: 1.8;
+      }
+
+      .instructions li {
+        margin-bottom: 10px;
+      }
+
+      .instructions a {
+        color: #667eea;
+        text-decoration: none;
+        font-weight: 600;
+      }
+
+      .instructions a:hover {
+        text-decoration: underline;
+      }
+
+      .code-section {
+        text-align: center;
+        margin: 30px 0;
+      }
+
+      .btn-generate {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border: none;
+        padding: 15px 40px;
+        font-size: 18px;
+        font-weight: 600;
+        border-radius: 50px;
+        cursor: pointer;
+        transition:
+          transform 0.2s,
+          box-shadow 0.2s;
+        box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+      }
+
+      .btn-generate:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+      }
+
+      .btn-generate:active {
+        transform: translateY(0);
+      }
+
+      .code-display {
+        display: none;
+        background: #f0f4ff;
+        border: 2px dashed #667eea;
+        border-radius: 12px;
+        padding: 30px;
+        margin: 20px 0;
+      }
+
+      .code-display.active {
+        display: block;
+      }
+
+      .code-label {
+        color: #666;
+        font-size: 14px;
+        margin-bottom: 10px;
+      }
+
+      .code-value {
+        font-family: "Courier New", monospace;
+        font-size: 32px;
+        font-weight: bold;
+        color: #667eea;
+        letter-spacing: 2px;
+        margin: 15px 0;
+        word-break: break-all;
+      }
+
+      .code-timer {
+        color: #999;
+        font-size: 14px;
+        margin-top: 10px;
+      }
+
+      .btn-copy {
+        background: #28a745;
+        color: white;
+        border: none;
+        padding: 10px 25px;
+        font-size: 16px;
+        font-weight: 600;
+        border-radius: 25px;
+        cursor: pointer;
+        margin-top: 15px;
+        transition: background 0.2s;
+      }
+
+      .btn-copy:hover {
+        background: #218838;
+      }
+
+      .btn-copy.copied {
+        background: #6c757d;
+      }
+
+      .warning {
+        background: #fff3cd;
+        border-left: 4px solid #ffc107;
+        padding: 15px;
+        margin-top: 20px;
+        border-radius: 8px;
+        color: #856404;
+        font-size: 14px;
+      }
+
+      .warning strong {
+        display: block;
+        margin-bottom: 5px;
+      }
+
+      .footer {
+        text-align: center;
+        margin-top: 30px;
+        color: #999;
+        font-size: 14px;
+      }
+
+      .footer a {
+        color: #667eea;
+        text-decoration: none;
+      }
+
+      .footer a:hover {
+        text-decoration: underline;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <h1>🏒 Привязка бота ВКонтакте</h1>
+        <p>ХК «СКА-Уральский Трубник»</p>
+      </div>
+
+      <div class="instructions">
+        <h2>📋 Инструкция по привязке</h2>
+        <ol>
+          <li>Нажмите кнопку <strong>«Получить код»</strong> ниже</li>
+          <li>Скопируйте уникальный код, который появится на экране</li>
+          <li>
+            Откройте бота ВКонтакте:
+            <a href="https://vk.ru/botbrother1" target="_blank">@botbrother1</a>
+          </li>
+          <li>Если вы еще не подписаны на группу — подпишитесь</li>
+          <li>Отправьте скопированный код боту</li>
+          <li>Готово! Ваш аккаунт будет привязан к сайту</li>
+        </ol>
+      </div>
+
+      <div class="code-section">
+        <button class="btn-generate" id="btnGenerate" onclick="generateCode()">
+          🔑 Получить код
+        </button>
+
+        <div class="code-display" id="codeDisplay">
+          <div class="code-label">Ваш уникальный код:</div>
+          <div class="code-value" id="codeValue"></div>
+          <div class="code-timer" id="codeTimer">Код действителен 15 минут</div>
+          <button class="btn-copy" id="btnCopy" onclick="copyCode()">
+            📋 Скопировать код
+          </button>
+        </div>
+      </div>
+
+      <div class="warning">
+        <strong>⚠️ Важно!</strong>
+        Код можно использовать только один раз и только в боте ВКонтакте. Не
+        передавайте код третьим лицам. После привязки код станет
+        недействительным.
+      </div>
+
+      <div class="footer">
+        <p>
+          Нужна помощь? <a href="mailto:support@trubnik.info">Напишите нам</a>
+        </p>
+      </div>
+    </div>
+
+    <script>
+      let generatedCode = "";
+      let timerInterval;
+
+      async function generateCode() {
+        const btn = document.getElementById("btnGenerate");
+        btn.disabled = true;
+        btn.textContent = "⏳ Генерация...";
+
+        try {
+          const response = await fetch("generate_code.php", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded",
+            },
+          });
+
+          const data = await response.json();
+
+          if (data.status === "success") {
+            generatedCode = data.code;
+
+            // Показываем код
+            document.getElementById("codeValue").textContent = generatedCode;
+            document.getElementById("codeDisplay").classList.add("active");
+
+            // Запускаем таймер
+            startTimer(15 * 60); // 15 минут
+
+            btn.textContent = "✅ Код получен";
+            btn.style.background =
+              "linear-gradient(135deg, #28a745 0%, #20c997 100%)";
+          } else {
+            alert(
+              "Ошибка: " + (data.message || "Не удалось сгенерировать код"),
+            );
+            btn.disabled = false;
+            btn.textContent = "🔑 Получить код";
+          }
+        } catch (error) {
+          alert("Ошибка соединения с сервером. Попробуйте еще раз.");
+          btn.disabled = false;
+          btn.textContent = "🔑 Получить код";
+        }
+      }
+
+      function copyCode() {
+        const btn = document.getElementById("btnCopy");
+
+        // Копируем код в буфер обмена
+        navigator.clipboard
+          .writeText(generatedCode)
+          .then(() => {
+            btn.textContent = "✅ Скопировано!";
+            btn.classList.add("copied");
+
+            setTimeout(() => {
+              btn.textContent = "📋 Скопировать код";
+              btn.classList.remove("copied");
+            }, 2000);
+          })
+          .catch((err) => {
+            // Fallback для старых браузеров
+            const textArea = document.createElement("textarea");
+            textArea.value = generatedCode;
+            document.body.appendChild(textArea);
+            textArea.select();
+            document.execCommand("copy");
+            document.body.removeChild(textArea);
+
+            btn.textContent = "✅ Скопировано!";
+            btn.classList.add("copied");
+
+            setTimeout(() => {
+              btn.textContent = "📋 Скопировать код";
+              btn.classList.remove("copied");
+            }, 2000);
+          });
+      }
+
+      function startTimer(duration) {
+        let timer = duration;
+        const timerElement = document.getElementById("codeTimer");
+
+        if (timerInterval) {
+          clearInterval(timerInterval);
+        }
+
+        timerInterval = setInterval(() => {
+          const minutes = Math.floor(timer / 60);
+          const seconds = timer % 60;
+
+          timerElement.textContent = `Код действителен: ${minutes}:${seconds.toString().padStart(2, "0")}`;
+
+          if (--timer < 0) {
+            clearInterval(timerInterval);
+            timerElement.textContent = "⚠️ Код истек. Сгенерируйте новый.";
+            document.getElementById("btnGenerate").disabled = false;
+            document.getElementById("btnGenerate").textContent =
+              "🔑 Получить новый код";
+            document.getElementById("btnGenerate").style.background =
+              "linear-gradient(135deg, #667eea 0%, #764ba2 100%)";
+          }
+        }, 1000);
+      }
+    </script>
+  </body>
+</html>

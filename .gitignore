@@ -1,0 +1,25 @@
+# Секреты
+.env
+.env.local
+
+# База данных
+*.db
+*.db-journal
+*.sqlite
+
+# Логи
+*.log
+logs/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+venv/
+env/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp

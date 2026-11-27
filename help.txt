@@ -1,0 +1,3 @@
+# Ссылка на страницу с кодом для привязки
+
+LINK_PAGE_URL = 'https://trubnik.info/profile/linkbot?featured=vk'
