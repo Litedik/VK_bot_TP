@@ -60,7 +60,7 @@ def notify_admins_link(vk_id, site_id, site_name):
     profile_url = SITE_PROFILE_URL.replace('{site_id}', str(site_id))
     
     kb = VkKeyboard(one_time=True)
-    kb.add_openlink_button('🌐 Открыть сайт', 'https://trubnik.info')
+    #kb.add_openlink_button('🌐 Открыть сайт', 'https://trubnik.info')
     kb.add_line()
     kb.add_openlink_button('👤 Профиль на сайте', profile_url)
     
