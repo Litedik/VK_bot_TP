@@ -10,7 +10,7 @@ load_dotenv(dotenv_path=env_path)
 # --- VK API ---
 TOKEN = os.getenv('VK_TOKEN')
 GROUP_ID = os.getenv('VK_GROUP_ID', '170640887')
-GROUP_LINK = os.getenv('VK_GROUP_LINK', 'https://vk.ru/botbrother1')
+GROUP_LINK = os.getenv('VK_GROUP_LINK', 'https://vk.ru/trubnikbot')
 
 # --- Сайт (привязка/отвязка) ---
 SITE_API_URL = os.getenv('SITE_API_URL')
