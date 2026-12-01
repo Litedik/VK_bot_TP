@@ -56,8 +56,14 @@ def notify_admins(text, keyboard=None):
 
 
 def notify_admins_link(vk_id, site_id, site_name):
+    from config import SITE_PROFILE_URL
+    profile_url = SITE_PROFILE_URL.replace('{site_id}', str(site_id))
+    
     kb = VkKeyboard(one_time=True)
     kb.add_openlink_button('🌐 Открыть сайт', 'https://trubnik.info')
+    kb.add_line()
+    kb.add_openlink_button('👤 Профиль на сайте', profile_url)
+    
     msg = (f"👤 Профиль привязан\n——————————————\n"
            f"VK ID: {vk_id}\nПрофиль сайта: {site_name} (ID {site_id})")
     notify_admins(msg, kb.get_keyboard())
