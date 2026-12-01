@@ -17,6 +17,9 @@ SITE_API_URL = os.getenv('SITE_API_URL')
 SITE_API_UNLINK_URL = os.getenv('SITE_API_UNLINK_URL', 'https://trubnik.info/api/unlink_bot.php')
 BOT_SECRET_KEY = os.getenv('BOT_SECRET_KEY')
 
+# --- Сайт (профиль пользователя) ---
+SITE_PROFILE_URL = os.getenv('SITE_PROFILE_URL', 'https://trubnik.info/user/{site_id}')
+
 # --- Сайт (API для фоновых уведомлений) ---
 SITE_API_MATCHES = os.getenv('SITE_API_MATCHES', 'https://trubnik.info/api/get_matches.php')
 SITE_API_FORECASTS = os.getenv('SITE_API_FORECASTS', 'https://trubnik.info/api/get_forecasts.php')
