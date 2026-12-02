@@ -12,6 +12,7 @@ def init_db():
     cursor.execute('''CREATE TABLE IF NOT EXISTS user_states (user_id INTEGER PRIMARY KEY, state TEXT NOT NULL DEFAULT 'CONSENT', created_at TEXT NOT NULL, updated_at TEXT NOT NULL)''')
     cursor.execute('''CREATE TABLE IF NOT EXISTS linked_users (vk_id INTEGER PRIMARY KEY, site_id INTEGER, vk_login TEXT, site_name TEXT, unique_code TEXT UNIQUE, linked_at TEXT NOT NULL)''')
     cursor.execute('''CREATE TABLE IF NOT EXISTS notification_settings (vk_id INTEGER PRIMARY KEY, notify_forecast INTEGER DEFAULT 1, notify_chat INTEGER DEFAULT 1, notify_fantasy INTEGER DEFAULT 1, notify_announcements INTEGER DEFAULT 1, notify_1h INTEGER DEFAULT 0, notify_2h INTEGER DEFAULT 0, notify_5h INTEGER DEFAULT 0, notify_12h INTEGER DEFAULT 0, notify_24h INTEGER DEFAULT 1, notify_new_tournaments INTEGER DEFAULT 1, updated_at TEXT NOT NULL)''')
+    cursor.execute('''CREATE TABLE IF NOT EXISTS notification_history (id INTEGER PRIMARY KEY AUTOINCREMENT, vk_id INTEGER NOT NULL, notification_type TEXT NOT NULL, event_id TEXT NOT NULL, sent_at TEXT NOT NULL)''')
     
     # ⭐ ДОБАВЛЕНЫ КОЛОНКИ ДЛЯ ФЭНТЕЗИ-НАПОМИНАНИЙ
     fantasy_columns = [
