@@ -44,7 +44,7 @@ def main_keyboard_for(user_id):
 
 
 # ============================================
-# ⭐ УВЕДОМЛЕНИЯ АДМИНАМ
+# УВЕДОМЛЕНИЯ АДМИНАМ
 # ============================================
 
 def notify_admins(text, keyboard=None):
@@ -56,14 +56,8 @@ def notify_admins(text, keyboard=None):
 
 
 def notify_admins_link(vk_id, site_id, site_name):
-    from config import SITE_PROFILE_URL
-    profile_url = SITE_PROFILE_URL.replace('{site_id}', str(site_id))
-    
     kb = VkKeyboard(one_time=True)
-    #kb.add_openlink_button('🌐 Открыть сайт', 'https://trubnik.info')
-    kb.add_line()
-    kb.add_openlink_button('👤 Профиль на сайте', profile_url)
-    
+    kb.add_openlink_button('🌐 Открыть сайт', 'https://trubnik.info')
     msg = (f"👤 Профиль привязан\n——————————————\n"
            f"VK ID: {vk_id}\nПрофиль сайта: {site_name} (ID {site_id})")
     notify_admins(msg, kb.get_keyboard())
@@ -78,7 +72,7 @@ def notify_admins_unlink(vk_id, site_id, site_name):
 
 
 # ============================================
-# ⭐ АДМИН-ЭКРАНЫ
+# АДМИН-ЭКРАНЫ
 # ============================================
 
 def show_status_screen(user_id):
@@ -136,16 +130,19 @@ def show_subscription_screen(user_id):
 
 def show_link_screen(user_id):
     set_user_state(user_id, STATE_WAIT_CODE)
-    msg = "✅ Отлично, подписка подтверждена! Спасибо, что болеете за Русский хоккей!\n\n
-    🔗 Теперь давайте свяжем ваш профиль ВК с аккаунтом на сайте trubnik.info.\n\n
-    👇 Нажмите кнопку ниже, чтобы перейти на страницу генерации кода.\nПосле получения кода — отправьте его мне следующим сообщением."
+    msg = (
+        "👋 Привет! Я бот ХК «СКА-Уральский Трубник».\n\n"
+        "🔗 Давайте свяжем ваш профиль ВК с аккаунтом на сайте trubnik.info.\n\n"
+        "👇 Нажмите кнопку ниже, чтобы получить код привязки.\n"
+        "После получения кода — отправьте его мне следующим сообщением."
+    )
     send_message(user_id, msg, create_link_keyboard())
 
 
 def show_main_screen(user_id):
     user_data = get_linked_user_by_vk_id(user_id)
     display_name = user_data['site_name'] if user_data and user_data['site_name'] else (user_data['vk_login'] if user_data else 'друг')
-    msg = f"👋 Рад вас снова видеть, {display_name}!\nВаш аккаунт связан с сайтом.\n\nВыберите действие в меню ниже:"
+    msg = f"👋 Рад вас снова видеть, {display_name}!\nВаш аккаунт связан с сайтом.\n\nВыберите действие:"
     send_message(user_id, msg, main_keyboard_for(user_id))
 
 
@@ -153,7 +150,13 @@ def show_profile_screen(user_id):
     user_data = get_linked_user_by_vk_id(user_id)
     settings = get_notification_settings(user_id)
     if user_data:
-        msg = f"👤 Ваш профиль\n\n🆔 VK ID: {user_data['vk_id']}\n🌐 ID на сайте: {user_data['site_id']}\n👤 Ник на сайте: {user_data['site_name']}\n🔗 Логин ВК: @{user_data['vk_login']}\n📅 Привязан: {user_data['linked_at']}\n\n"
+        msg = (
+            f"👤 Ваш профиль\n\n"
+            f"🆔 VK ID: {user_data['vk_id']}\n"
+            f"🌐 ID на сайте: {user_data['site_id']}\n"
+            f"👤 Ник на сайте: {user_data['site_name']}\n"
+            f"📅 Привязан: {user_data['linked_at']}\n\n"
+        )
         msg += "🔔 Активные уведомления:\n"
         notifs = []
         if settings['notify_forecast']: notifs.append("📊 Прогнозы")
@@ -180,21 +183,36 @@ def show_profile_screen(user_id):
 def show_settings_screen(user_id):
     set_user_state(user_id, STATE_SETTINGS)
     settings = get_notification_settings(user_id)
-    msg = "⚙️ Настройки уведомлений\n\nНажмите на кнопку, чтобы включить или отключить уведомление.\n\n📊 — новые прогнозы на матчи\n💬 — сообщения в командном чате\n🏑 — напоминания о фэнтези (сборка/заявка команды)"
+    msg = (
+        "⚙️ Настройки уведомлений\n\n"
+        "Нажмите на кнопку, чтобы включить или отключить уведомление.\n\n"
+        "📊 — новые прогнозы на матчи\n"
+        "💬 — сообщения в командном чате\n"
+        "🏑 — напоминания о фэнтези (сборка/заявка команды)"
+    )
     send_message(user_id, msg, create_settings_keyboard(settings))
 
 
 def show_reminders_screen(user_id):
     set_user_state(user_id, STATE_SETTINGS_REMINDERS)
     settings = get_notification_settings(user_id)
-    msg = "⏰ Напоминания о матчах\n\nВыберите, за сколько часов до начала матча получать напоминание.\n\n💡 Можно включить несколько вариантов одновременно!"
+    msg = (
+        "⏰ Напоминания о матчах\n\n"
+        "Выберите, за сколько часов до начала матча получать напоминание.\n\n"
+        "💡 Можно включить несколько вариантов одновременно!"
+    )
     send_message(user_id, msg, create_settings_reminders_keyboard(settings))
 
 
 def show_fantasy_reminders_screen(user_id):
     set_user_state(user_id, STATE_SETTINGS_FANTASY)
     settings = get_notification_settings(user_id)
-    msg = "🏑 Напоминания о фэнтези\n\nВыберите, за сколько часов до дедлайна получать напоминание о несобранной или незаявленной команде.\n\n💡 Можно включить несколько вариантов одновременно!"
+    msg = (
+        "🏑 Напоминания о фэнтези\n\n"
+        "Выберите, за сколько часов до дедлайна получать напоминание "
+        "о несобранной или незаявленной команде.\n\n"
+        "💡 Можно включить несколько вариантов одновременно!"
+    )
     send_message(user_id, msg, create_fantasy_reminders_keyboard(settings))
 
 
@@ -252,8 +270,12 @@ def main():
                     if save_linked_user(user_id, site_id, vk_login, site_name, user_code):
                         set_user_state(user_id, STATE_LINKED)
                         logger.info(f"[{user_id}] 🎉 УСПЕШНАЯ ПРИВЯЗКА: site_id={site_id}")
-                        notify_admins_link(user_id, site_id, site_name)  # ⭐ уведомление админам
-                        send_message(user_id, f"🎉 Готово, {site_name}!\n\nВаш аккаунт успешно связан с сайтом.\n🆔 Ваш ID на сайте: {site_id}\n\nТеперь вам доступны персональные уведомления!", main_keyboard_for(user_id))
+                        notify_admins_link(user_id, site_id, site_name)
+                        send_message(
+                            user_id,
+                            f"🎉 Готово, {site_name}!\n\nВаш аккаунт успешно связан с сайтом.\n🆔 Ваш ID на сайте: {site_id}\n\nТеперь вам доступны персональные уведомления!",
+                            main_keyboard_for(user_id)
+                        )
                     else:
                         send_message(user_id, "❌ Не удалось сохранить данные.", create_link_keyboard())
                 else:
@@ -265,8 +287,7 @@ def main():
                     show_profile_screen(user_id)
                 elif text_lower in ['🔓 отвязать аккаунт', 'отвязать аккаунт', 'отвязать']:
                     set_user_state(user_id, STATE_UNLINK_CONFIRM)
-                    send_message(user_id, "⚠️ Вы действительно хотите отвязать свой аккаунт от сайта?\n\nПосле этого вы перестанете получать персональные уведомления, а все ваши данные будут удалены из бота.", create_unlink_confirm_keyboard())
-                # ⭐ АДМИН-КНОПКИ (обычные пользователи их не видят и не могут открыть)
+                    send_message(user_id, "⚠️ Вы действительно хотите отвязать аккаунт от сайта?\n\nВсе ваши данные будут удалены из бота.", create_unlink_confirm_keyboard())
                 elif text_lower in ['📊 статус', 'статус']:
                     if is_admin(user_id):
                         show_status_screen(user_id)
@@ -284,7 +305,7 @@ def main():
             elif state == STATE_SETTINGS:
                 setting_map = {
                     '📊 прогнозы: ✅': 'notify_forecast', '📊 прогнозы: ❌': 'notify_forecast',
-                    '💬 сообщения чата: ✅': 'notify_chat', '💬 сообщения чата: ❌': 'notify_chat',
+                    '💬 сообщения в командном чате: ✅': 'notify_chat', '💬 сообщения в командном чате: ❌': 'notify_chat',
                     '🏑 фэнтези: ✅': 'notify_fantasy', '🏑 фэнтези: ❌': 'notify_fantasy',
                 }
                 setting_name = setting_map.get(text_lower)
@@ -295,12 +316,12 @@ def main():
                     if get_notification_settings(user_id)['notify_forecast']:
                         show_reminders_screen(user_id)
                     else:
-                        send_message(user_id, "⚠️ Сначала включите уведомления о прогнозах, чтобы настроить время напоминаний.", create_settings_keyboard(get_notification_settings(user_id)))
+                        send_message(user_id, "⚠️ Сначала включите уведомления о прогнозах.", create_settings_keyboard(get_notification_settings(user_id)))
                 elif text_lower in ['🏑 напоминания о фэнтези →', '🏑 напоминания о фэнтези']:
                     if get_notification_settings(user_id)['notify_fantasy']:
                         show_fantasy_reminders_screen(user_id)
                     else:
-                        send_message(user_id, "⚠️ Сначала включите уведомления о фэнтези, чтобы настроить время напоминаний.", create_settings_keyboard(get_notification_settings(user_id)))
+                        send_message(user_id, "⚠️ Сначала включите уведомления о фэнтези.", create_settings_keyboard(get_notification_settings(user_id)))
                 elif text_lower in ['🔙 назад в меню', 'назад в меню']:
                     set_user_state(user_id, STATE_LINKED)
                     show_main_screen(user_id)
@@ -341,17 +362,16 @@ def main():
                     show_fantasy_reminders_screen(user_id)
             elif state == STATE_UNLINK_CONFIRM:
                 if text_lower in ['✅ да, отвязать', 'да, отвязать', 'да']:
-                    user_data = get_linked_user_by_vk_id(user_id)  # ⭐ запоминаем ДО удаления
+                    user_data = get_linked_user_by_vk_id(user_id)
                     delete_user_data(user_id)
                     success, msg, affected = unlink_account_on_site('vk', user_id)
                     if success:
                         logger.info(f"[{user_id}] Сайт очистил vk_id (затронуто строк: {affected})")
                     logger.warning(f"[{user_id}] ПОЛЬЗОВАТЕЛЬ ОТВЯЗАЛ АККАУНТ")
-                    # ⭐ уведомление админам
                     notify_admins_unlink(user_id,
                                          user_data['site_id'] if user_data else None,
                                          user_data['site_name'] if user_data else None)
-                    send_message(user_id, "Ваш аккаунт успешно отвязан. Все данные удалены.", create_consent_keyboard())
+                    send_message(user_id, "✅ Ваш аккаунт успешно отвязан. Все данные удалены.", create_consent_keyboard())
                 else:
                     set_user_state(user_id, STATE_LINKED)
                     show_main_screen(user_id)
