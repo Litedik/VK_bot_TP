@@ -1,9 +1,9 @@
-# keyboards.py - Все клавиатуры бота в одном месте
+# keyboards.py - Все клавиатуры VK-бота
 
 from vk_api.keyboard import VkKeyboard, VkKeyboardColor
 from config import GROUP_LINK
 
-LINK_PAGE_URL = 'https://trubnik.info/profile/linkbot?featured=vk'
+LINK_PAGE_URL = 'https://trubnik.info/link_bot.html'
 
 
 def create_consent_keyboard():
@@ -38,28 +38,31 @@ def create_main_keyboard():
     return keyboard.get_keyboard()
 
 
-def create_settings_keyboard(settings):
-    """
-    ⭐ ДИНАМИЧЕСКАЯ клавиатура настроек.
-    Кнопки перехода в подменю времени отображаются ТОЛЬКО
-    если соответствующий тип уведомлений включён.
-    """
+def create_admin_main_keyboard():
+    """Главное меню АДМИНА: обычные кнопки + Статус и Пользователи"""
     keyboard = VkKeyboard(one_time=False)
+    keyboard.add_button('⚙️ Настройки уведомлений', color=VkKeyboardColor.SECONDARY)
+    keyboard.add_line()
+    keyboard.add_button('🔗 Мой профиль', color=VkKeyboardColor.SECONDARY)
+    keyboard.add_line()
+    keyboard.add_button('📊 Статус', color=VkKeyboardColor.PRIMARY)
+    keyboard.add_button('👥 Пользователи', color=VkKeyboardColor.PRIMARY)
+    return keyboard.get_keyboard()
 
-    # Основные переключатели
+
+def create_settings_keyboard(settings):
+    keyboard = VkKeyboard(one_time=False)
     keyboard.add_button(f"📊 Прогнозы: {'✅' if settings['notify_forecast'] else '❌'}", color=VkKeyboardColor.PRIMARY)
     keyboard.add_line()
-    keyboard.add_button(f"💬 Сообщения чата: {'✅' if settings['notify_chat'] else '❌'}", color=VkKeyboardColor.PRIMARY)
+    keyboard.add_button(f"💬 Сообщения в командном чате: {'✅' if settings['notify_chat'] else '❌'}", color=VkKeyboardColor.PRIMARY)
     keyboard.add_line()
     keyboard.add_button(f"🏑 Фэнтези: {'✅' if settings['notify_fantasy'] else '❌'}", color=VkKeyboardColor.PRIMARY)
     keyboard.add_line()
 
-    # ⭐ Кнопка подменю матчей — только если прогнозы ВКЛЮЧЕНЫ
     if settings['notify_forecast']:
         keyboard.add_button('⏰ Напоминания о матчах →', color=VkKeyboardColor.SECONDARY)
         keyboard.add_line()
 
-    # ⭐ Кнопка подменю фэнтези — только если фэнтези ВКЛЮЧЕНО
     if settings['notify_fantasy']:
         keyboard.add_button('🏑 Напоминания о фэнтези →', color=VkKeyboardColor.SECONDARY)
         keyboard.add_line()
@@ -121,24 +124,8 @@ def create_unlink_confirm_keyboard():
     keyboard.add_button('❌ Нет, отмена', color=VkKeyboardColor.PRIMARY)
     return keyboard.get_keyboard()
 
-# ============================================
-# ⭐ АДМИН-КЛАВИАТУРЫ
-# ============================================
-
-def create_admin_main_keyboard():
-    """Главное меню АДМИНА: обычные кнопки + Статус и Пользователи"""
-    keyboard = VkKeyboard(one_time=False)
-    keyboard.add_button('⚙️ Настройки уведомлений', color=VkKeyboardColor.SECONDARY)
-    keyboard.add_line()
-    keyboard.add_button('🔗 Мой профиль', color=VkKeyboardColor.SECONDARY)
-    keyboard.add_line()
-    keyboard.add_button('📊 Статус', color=VkKeyboardColor.PRIMARY)
-    keyboard.add_button('👥 Пользователи', color=VkKeyboardColor.PRIMARY)
-    return keyboard.get_keyboard()
-
 
 def create_admin_back_keyboard():
-    """Клавиатура для экранов Статус / Пользователи"""
     keyboard = VkKeyboard(one_time=False)
     keyboard.add_button('🔙 Назад', color=VkKeyboardColor.PRIMARY)
     return keyboard.get_keyboard()
