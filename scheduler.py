@@ -2,6 +2,7 @@
 
 import threading
 import time
+import bot_stats
 from datetime import datetime, timezone, timedelta
 from vk_api.keyboard import VkKeyboard, VkKeyboardColor
 
@@ -60,7 +61,6 @@ def check_forecasts(users, forecast_data):
             not_forecasted = match.get('not_forecasted', [])
             if seconds_until > 0 and not_forecasted:
                 is_urgent = seconds_until < 3600
-                # ⭐ Строка матча: ВРЕМЯ + название (вместо 🆚)
                 match_name = match.get('match_name', 'Матч')
                 time_str = format_match_time(match)
                 match_line = f"{time_str} {match_name}" if time_str else match_name
@@ -86,7 +86,6 @@ def check_forecasts(users, forecast_data):
                 continue
 
             urgency = "🔥 СРОЧНО: " if data['is_urgent'] else ""
-            # ⭐ Просто список строк "время + матч", без 🆚
             matches_list = "\n".join(data['matches'])
             msg = (f"{urgency}📊 Вы не проставили прогнозы!\n\n🏆 {tournament_name}\n\n"
                    f"Матчи без прогноза (время — МСК):\n{matches_list}\n\n🔗 Страница тура: {tournament_link}\n\n"
@@ -167,7 +166,7 @@ def check_fantasy(users, fantasy_data):
                     urgency = "🔔 НАПОМИНАНИЕ: "
                 msg = (f"{urgency}Тур {day_num} «{tournament_name}»\n\n{action_text}\n"
                        f"⏰ Дедлайн: {day_deadline} (МСК)\n\n"
-                       f"🔗 Перейти к управлению командой: https://trubnik.info/fantasy")
+                       f"🔗 Управление командой: https://trubnik.info/fantasy")
                 keyboard = VkKeyboard(one_time=False)
                 keyboard.add_openlink_button(label='🔗 Перейти в фэнтези', link='https://trubnik.info/fantasy')
                 keyboard.add_line()
@@ -195,17 +194,21 @@ def scheduler_loop():
                 if now - last_run['chat'] >= CHAT_INTERVAL:
                     check_chat_messages(users, get_chat_messages())
                     last_run['chat'] = now
+                    bot_stats.mark_check('chat')
                 if now - last_run['forecasts'] >= FORECAST_INTERVAL:
                     check_forecasts(users, get_forecasts())
                     last_run['forecasts'] = now
+                    bot_stats.mark_check('forecasts')
                 if now - last_run['fantasy'] >= FANTASY_INTERVAL:
                     check_fantasy(users, get_fantasy_teams())
                     last_run['fantasy'] = now
+                    bot_stats.mark_check('fantasy')
                 if now - last_cleanup >= 86400:
                     cleanup_old_history(days=30)
                     last_cleanup = now
         except Exception as e:
             logger.error(f"Ошибка в планировщике: {e}", exc_info=True)
+            bot_stats.mark_error('scheduler', e)
         time.sleep(30)
 
 
