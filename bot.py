@@ -361,18 +361,41 @@ def main():
                 else:
                     show_fantasy_reminders_screen(user_id)
             elif state == STATE_UNLINK_CONFIRM:
-                if text_lower in ['✅ да, отвязать', 'да, отвязать', 'да']:
+                # ⭐ Надёжное распознавание: проверяем подстроку "отвязать" или "да"
+                logger.info(f"[{user_id}] Получен текст в состоянии UNLINK_CONFIRM: '{text}' (lower: '{text_lower}')")
+                
+                if 'отвязать' in text_lower or text_lower in ['да', '✅ да', 'yes', 'y']:
+                    # Сначала получаем данные пользователя (до удаления из БД)
                     user_data = get_linked_user_by_vk_id(user_id)
-                    delete_user_data(user_id)
-                    success, msg, affected = unlink_account_on_site('vk', user_id)
-                    if success:
-                        logger.info(f"[{user_id}] Сайт очистил vk_id (затронуто строк: {affected})")
-                    logger.warning(f"[{user_id}] ПОЛЬЗОВАТЕЛЬ ОТВЯЗАЛ АККАУНТ")
-                    notify_admins_unlink(user_id,
-                                         user_data['site_id'] if user_data else None,
-                                         user_data['site_name'] if user_data else None)
-                    send_message(user_id, "✅ Ваш аккаунт успешно отвязан. Все данные удалены.", create_consent_keyboard())
+                    
+                    if user_data:
+                        logger.info(f"[{user_id}] Данные пользователя: site_id={user_data['site_id']}, site_name={user_data['site_name']}")
+                        
+                        # 1. Удаляем данные из БД бота
+                        delete_user_data(user_id)
+                        logger.info(f"[{user_id}] Данные удалены из БД бота")
+                        
+                        # 2. Вызываем API сайта для очистки связи
+                        success, msg, affected = unlink_account_on_site('vk', user_id)
+                        if success:
+                            logger.info(f"[{user_id}] ✅ Сайт очистил vk_id (затронуто строк: {affected})")
+                        else:
+                            logger.error(f"[{user_id}] ❌ Ошибка при отвязке на сайте: {msg}")
+                        
+                        # 3. Уведомляем админов
+                        notify_admins_unlink(user_id, user_data['site_id'], user_data['site_name'])
+                        
+                        # 4. Показываем пользователю результат
+                        if success:
+                            send_message(user_id, "✅ Ваш аккаунт успешно отвязан. Все данные удалены из бота и сайта.", create_consent_keyboard())
+                        else:
+                            send_message(user_id, f"⚠️ Данные удалены из бота, но не удалось отвязать аккаунт на сайте: {msg}\n\nОбратитесь к администратору.", create_consent_keyboard())
+                    else:
+                        logger.warning(f"[{user_id}] Пользователь не найден в БД при отвязке")
+                        send_message(user_id, "❌ Не удалось найти данные вашего аккаунта.", create_consent_keyboard())
                 else:
+                    # Пользователь нажал "Нет, отмена" или отправил другой текст
+                    logger.info(f"[{user_id}] Отмена отвязки")
                     set_user_state(user_id, STATE_LINKED)
                     show_main_screen(user_id)
 
