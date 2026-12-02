@@ -10,12 +10,24 @@ logger.info("✅ VK API инициализирован")
 
 
 def check_subscription(user_id):
+    """
+    Проверяет, подписан ли пользователь на группу VK.
+    Возвращает True, если подписан, False — если нет.
+    При ошибке API возвращает True (чтобы не блокировать пользователя).
+    """
     try:
-        response = vk.groups.isMember(group_id=GROUP_ID, user_id=user_id)
-        return response == 1
+        from config import GROUP_ID
+        # Вызов метода groups.isMember через VK API
+        response = vk_session.method('groups.isMember', {
+            'group_id': GROUP_ID,
+            'user_id': user_id
+        })
+        # API возвращает 1 если участник, 0 если нет
+        return bool(response)
     except Exception as e:
         logger.error(f"[{user_id}] Ошибка проверки подписки: {e}")
-        return False
+        # При ошибке API — считаем подписку подтверждённой (не блокируем пользователя)
+        return True
 
 
 def send_message(user_id, message, keyboard=None):
