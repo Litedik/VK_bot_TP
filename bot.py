@@ -361,41 +361,73 @@ def main():
                 else:
                     show_fantasy_reminders_screen(user_id)
             elif state == STATE_UNLINK_CONFIRM:
-                # ⭐ Надёжное распознавание: проверяем подстроку "отвязать" или "да"
-                logger.info(f"[{user_id}] Получен текст в состоянии UNLINK_CONFIRM: '{text}' (lower: '{text_lower}')")
+                # ⭐ ДЕТАЛЬНОЕ ЛОГИРОВАНИЕ для диагностики
+                logger.info(f"[{user_id}] === UNLINK_CONFIRM ===")
+                logger.info(f"[{user_id}] Получен текст: '{text}'")
+                logger.info(f"[{user_id}] Текст lower: '{text_lower}'")
+                logger.info(f"[{user_id}] Длина текста: {len(text)}")
+                logger.info(f"[{user_id}] Байты текста: {text.encode('utf-8')}")
                 
-                if 'отвязать' in text_lower or text_lower in ['да', '✅ да', 'yes', 'y']:
-                    # Сначала получаем данные пользователя (до удаления из БД)
-                    user_data = get_linked_user_by_vk_id(user_id)
+                # Надёжное распознавание: ищем подстроку "отвязать" или "да"
+                should_unlink = False
+                if 'отвязать' in text_lower:
+                    should_unlink = True
+                    logger.info(f"[{user_id}] Распознано: содержит 'отвязать'")
+                elif text_lower in ['да', '✅ да', 'yes', 'y', '1']:
+                    should_unlink = True
+                    logger.info(f"[{user_id}] Распознано: точное совпадение с 'да'")
+                elif 'да' in text_lower and len(text_lower) <= 10:
+                    should_unlink = True
+                    logger.info(f"[{user_id}] Распознано: содержит 'да' (короткий текст)")
+                
+                if should_unlink:
+                    logger.info(f"[{user_id}] Начинаем процедуру отвязки...")
                     
+                    # 1. Получаем данные пользователя ДО удаления
+                    user_data = get_linked_user_by_vk_id(user_id)
                     if user_data:
-                        logger.info(f"[{user_id}] Данные пользователя: site_id={user_data['site_id']}, site_name={user_data['site_name']}")
-                        
-                        # 1. Удаляем данные из БД бота
+                        logger.info(f"[{user_id}] Данные найдены: site_id={user_data['site_id']}, site_name={user_data['site_name']}")
+                    else:
+                        logger.warning(f"[{user_id}] Данные пользователя НЕ найдены в БД!")
+                    
+                    # 2. Удаляем из БД бота
+                    try:
                         delete_user_data(user_id)
-                        logger.info(f"[{user_id}] Данные удалены из БД бота")
+                        logger.info(f"[{user_id}] ✅ Данные удалены из БД бота")
+                    except Exception as e:
+                        logger.error(f"[{user_id}] ❌ Ошибка удаления из БД: {e}", exc_info=True)
+                    
+                    # 3. Вызываем API сайта
+                    if user_data:
+                        try:
+                            success, msg, affected = unlink_account_on_site('vk', user_id)
+                            logger.info(f"[{user_id}] Ответ сайта: success={success}, msg='{msg}', affected={affected}")
+                            
+                            if success:
+                                logger.info(f"[{user_id}] ✅ Сайт очистил vk_id (строк: {affected})")
+                            else:
+                                logger.error(f"[{user_id}] ❌ Сайт вернул ошибку: {msg}")
+                        except Exception as e:
+                            logger.error(f"[{user_id}] ❌ Исключение при вызове сайта: {e}", exc_info=True)
+                            success, msg = False, str(e)
                         
-                        # 2. Вызываем API сайта для очистки связи
-                        success, msg, affected = unlink_account_on_site('vk', user_id)
-                        if success:
-                            logger.info(f"[{user_id}] ✅ Сайт очистил vk_id (затронуто строк: {affected})")
-                        else:
-                            logger.error(f"[{user_id}] ❌ Ошибка при отвязке на сайте: {msg}")
+                        # 4. Уведомляем админов
+                        try:
+                            notify_admins_unlink(user_id, user_data['site_id'], user_data['site_name'])
+                            logger.info(f"[{user_id}] Админы уведомлены")
+                        except Exception as e:
+                            logger.error(f"[{user_id}] Ошибка уведомления админов: {e}")
                         
-                        # 3. Уведомляем админов
-                        notify_admins_unlink(user_id, user_data['site_id'], user_data['site_name'])
-                        
-                        # 4. Показываем пользователю результат
+                        # 5. Ответ пользователю
                         if success:
                             send_message(user_id, "✅ Ваш аккаунт успешно отвязан. Все данные удалены из бота и сайта.", create_consent_keyboard())
                         else:
-                            send_message(user_id, f"⚠️ Данные удалены из бота, но не удалось отвязать аккаунт на сайте: {msg}\n\nОбратитесь к администратору.", create_consent_keyboard())
+                            send_message(user_id, f"⚠️ Данные удалены из бота, но не удалось отвязать на сайте: {msg}", create_consent_keyboard())
                     else:
-                        logger.warning(f"[{user_id}] Пользователь не найден в БД при отвязке")
                         send_message(user_id, "❌ Не удалось найти данные вашего аккаунта.", create_consent_keyboard())
                 else:
-                    # Пользователь нажал "Нет, отмена" или отправил другой текст
-                    logger.info(f"[{user_id}] Отмена отвязки")
+                    # Отмена или другой текст
+                    logger.info(f"[{user_id}] Отмена отвязки (текст не распознан как подтверждение)")
                     set_user_state(user_id, STATE_LINKED)
                     show_main_screen(user_id)
 
