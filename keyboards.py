@@ -3,7 +3,7 @@
 from vk_api.keyboard import VkKeyboard, VkKeyboardColor
 from config import GROUP_LINK
 
-LINK_PAGE_URL = 'https://trubnik.info/link_bot.html'
+LINK_PAGE_URL = 'https://trubnik.info/profile/linkbot?featured=vk'
 
 
 def create_consent_keyboard():
