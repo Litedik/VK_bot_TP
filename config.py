@@ -9,16 +9,13 @@ load_dotenv(dotenv_path=env_path)
 
 # --- VK API ---
 TOKEN = os.getenv('VK_TOKEN')
-GROUP_ID = os.getenv('VK_GROUP_ID', '108274592')
+GROUP_ID = os.getenv('VK_GROUP_ID', 'trubnikf')
 GROUP_LINK = os.getenv('VK_GROUP_LINK', 'https://vk.ru/trubnikf')
 
 # --- Сайт (привязка/отвязка) ---
 SITE_API_URL = os.getenv('SITE_API_URL')
 SITE_API_UNLINK_URL = os.getenv('SITE_API_UNLINK_URL', 'https://trubnik.info/api/unlink_bot.php')
 BOT_SECRET_KEY = os.getenv('BOT_SECRET_KEY')
-
-# --- Сайт (профиль пользователя) ---
-SITE_PROFILE_URL = os.getenv('SITE_PROFILE_URL', 'https://trubnik.info/user/{site_id}')
 
 # --- Сайт (API для фоновых уведомлений) ---
 SITE_API_MATCHES = os.getenv('SITE_API_MATCHES', 'https://trubnik.info/api/get_matches.php')
@@ -28,7 +25,10 @@ SITE_API_FANTASY = os.getenv('SITE_API_FANTASY', 'https://trubnik.info/api/get_f
 SITE_API_ANNOUNCEMENTS = os.getenv('SITE_API_ANNOUNCEMENTS', 'https://trubnik.info/api/get_announcements.php')
 SITE_API_NEW_TOURNAMENTS = os.getenv('SITE_API_NEW_TOURNAMENTS', 'https://trubnik.info/api/get_new_tournaments.php')
 
-# --- ⭐ АДМИНЫ ---
+# --- Профиль пользователя на сайте ---
+SITE_PROFILE_URL = os.getenv('SITE_PROFILE_URL', 'https://trubnik.info/user/{site_id}')
+
+# --- Админы ---
 ADMIN_IDS = [int(x.strip()) for x in os.getenv('ADMIN_IDS', '').replace(';', ',').split(',') if x.strip().isdigit()]
 
 # --- База данных ---
@@ -54,6 +54,7 @@ STATE_SETTINGS_REMINDERS = 'SETTINGS_REMINDERS'
 STATE_SETTINGS_FANTASY = 'SETTINGS_FANTASY'
 STATE_UNLINK_CONFIRM = 'UNLINK_CONFIRM'
 
+# Проверка обязательных настроек при загрузке
 if not TOKEN:
     raise ValueError("❌ Ошибка: VK_TOKEN не задан в файле .env")
 if not SITE_API_URL:
