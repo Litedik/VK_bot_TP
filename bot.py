@@ -1,5 +1,4 @@
-# bot.py - Основная логика VK-бота (+ админ-панель: Статус, Пользователи, уведомления админам)
-# ⭐ Принудительная проверка подписки при каждом входе в меню
+# bot.py - Основная логика VK-бота (+ админ-панель, принудительная проверка подписки)
 
 from datetime import datetime
 from vk_api.longpoll import VkLongPoll, VkEventType
@@ -227,6 +226,7 @@ def main():
     logger.info("=" * 50)
     logger.info("🤖 Бот ХК Трубник запускается...")
     logger.info(f"👑 Админы: {ADMIN_IDS}")
+    logger.info(f"📢 Проверка подписки на: {GROUP_LINK} (ID: {GROUP_ID})")
     logger.info("=" * 50)
     init_db()
     start_scheduler()
@@ -242,13 +242,11 @@ def main():
             # ⭐ ПРИНУДИТЕЛЬНАЯ ПРОВЕРКА ПОДПИСКИ ПРИ КАЖДОМ ВХОДЕ В МЕНЮ
             if text_lower in ['/start', 'в меню', '🏠 в меню', 'меню', 'начало', 'старт', '🏠в меню', '🔙 назад в меню', '🔙 в главное меню', 'в главное меню']:
                 if is_user_linked(user_id):
-                    # Пользователь привязан — ПРОВЕРЯЕМ подписку
                     if check_subscription(user_id):
                         logger.info(f"[{user_id}] Подписка подтверждена, показываем меню")
                         set_user_state(user_id, STATE_LINKED)
                         show_main_screen(user_id)
                     else:
-                        # ⭐ Отписался — блокируем и просим подписаться снова
                         logger.warning(f"[{user_id}] ПОЛЬЗОВАТЕЛЬ ОТПИСАЛСЯ — блокируем доступ")
                         set_user_state(user_id, STATE_CHECK_SUB)
                         send_message(
@@ -295,7 +293,6 @@ def main():
                         logger.info(f"[{user_id}] 🎉 УСПЕШНАЯ ПРИВЯЗКА: site_id={site_id}")
                         notify_admins_link(user_id, site_id, site_name)
 
-                        # Клавиатура со ссылкой на профиль + меню
                         from config import SITE_PROFILE_URL
                         profile_url = SITE_PROFILE_URL.replace('{site_id}', str(site_id))
                         keyboard = VkKeyboard(one_time=False)
