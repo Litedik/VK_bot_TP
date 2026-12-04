@@ -1,4 +1,4 @@
-# scheduler.py - Планировщик с раздельными интервалами
+# scheduler.py - Планировщик VK-бота с раздельными интервалами
 
 import threading
 import time
@@ -82,11 +82,10 @@ def check_forecasts(users, forecast_data):
                     site_user_id = int(site_user_id)
                     if site_user_id not in users_missing:
                         users_missing[site_user_id] = {
-                            'matches_by_date': {},  # { "СЕГОДНЯ": ["13:00 Водник - Родина"], ... }
+                            'matches_by_date': {},
                             'match_ids': [],
                             'is_urgent': False
                         }
-                    # Добавляем матч в группу по дате
                     if date_label not in users_missing[site_user_id]['matches_by_date']:
                         users_missing[site_user_id]['matches_by_date'][date_label] = []
                     users_missing[site_user_id]['matches_by_date'][date_label].append(match_line)
@@ -110,7 +109,6 @@ def check_forecasts(users, forecast_data):
 
             # ⭐ Формируем сообщение с группировкой по датам
             matches_text = "Матчи без прогноза (время — МСК):\n\n"
-            # Сортируем даты: СЕГОДНЯ первая, потом по возрастанию
             date_keys = list(data['matches_by_date'].keys())
             if "СЕГОДНЯ" in date_keys:
                 date_keys.remove("СЕГОДНЯ")
@@ -128,8 +126,11 @@ def check_forecasts(users, forecast_data):
                    f"🔗 Страница тура: {tournament_link}\n\n"
                    f"Пожалуйста, сделайте свой выбор до начала игр.")
 
+            # ⭐ Клавиатура: ссылка на турнир + кнопка возврата в меню
             keyboard = VkKeyboard(one_time=False)
             keyboard.add_openlink_button(label='➡️ Перейти к турниру', link=tournament_link)
+            keyboard.add_line()
+            keyboard.add_button('🔙 В главное меню', color=VkKeyboardColor.SECONDARY)
 
             send_message(vk_id, msg, keyboard.get_keyboard())
             mark_notification_sent(vk_id, 'forecast_reminder', event_id)
@@ -204,8 +205,11 @@ def check_fantasy(users, fantasy_data):
                 msg = (f"{urgency}Тур {day_num} «{tournament_name}»\n\n{action_text}\n"
                        f"⏰ Дедлайн: {day_deadline} (МСК)\n\n"
                        f"🔗 Управление командой: https://trubnik.info/fantasy")
+                # ⭐ Клавиатура: ссылка + кнопка возврата в меню
                 keyboard = VkKeyboard(one_time=False)
                 keyboard.add_openlink_button(label='➡️ Перейти в фэнтези', link='https://trubnik.info/fantasy')
+                keyboard.add_line()
+                keyboard.add_button('🔙 В главное меню', color=VkKeyboardColor.SECONDARY)
                 send_message(vk_id, msg, keyboard.get_keyboard())
                 mark_notification_sent(vk_id, 'fantasy_reminder', event_id)
                 logger.info(f"[{vk_id}] Фэнтези-уведомление ({msg_type}, за {hours}ч), тур {day_num}")
