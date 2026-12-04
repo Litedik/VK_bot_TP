@@ -1,8 +1,8 @@
 # vk_api_handler.py - Функции для работы с VK API
 
 import vk_api
-from config import TOKEN
-from config import GROUP_ID
+from vk_api.longpoll import VkLongPoll, VkEventType
+from config import TOKEN, GROUP_ID  # ⭐ ДОБАВЛЕН GROUP_ID
 from logger import logger
 
 vk_session = vk_api.VkApi(token=TOKEN)
