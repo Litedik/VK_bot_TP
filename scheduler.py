@@ -1,8 +1,7 @@
-# scheduler.py - Планировщик с раздельными интервалами (как в Telegram-боте)
+# scheduler.py - Планировщик с раздельными интервалами
 
 import threading
 import time
-import bot_stats
 from datetime import datetime, timezone, timedelta
 from vk_api.keyboard import VkKeyboard, VkKeyboardColor
 
@@ -13,18 +12,15 @@ from database import (
 )
 from site_api import get_forecasts, get_chat_messages, get_fantasy_teams
 from vk_api_handler import send_message
+import bot_stats
 from logger import logger
 
-# Часовой пояс сайта (Москва, UTC+3) — время матчей приходит в нём
+# Часовой пояс сайта (Москва, UTC+3)
 SITE_TZ = timezone(timedelta(hours=3))
 
 
-def format_match_time(match):
-    """
-    ⭐ Время матча вместо значка 🆚.
-    Сегодняшний матч -> "21:30", матч в другой день -> "28.11 19:00".
-    Источник: match_datetime (МСК), запасной вариант — match_timestamp.
-    """
+def parse_match_datetime(match):
+    """Возвращает datetime объекта матча в МСК или None"""
     dt = None
     raw = match.get('match_datetime')
     if raw:
@@ -37,12 +33,27 @@ def format_match_time(match):
             dt = datetime.fromtimestamp(float(match['match_timestamp']), SITE_TZ).replace(tzinfo=None)
         except (ValueError, TypeError, OSError):
             dt = None
+    return dt
+
+
+def format_match_date_label(dt):
+    """
+    Формирует метку даты для заголовка группы матчей.
+    Сегодня -> "СЕГОДНЯ", другой день -> "05.12.2026"
+    """
     if dt is None:
-        return ''
+        return "Без даты"
     today = datetime.now(SITE_TZ).date()
     if dt.date() == today:
-        return dt.strftime('%H:%M')
-    return dt.strftime('%d.%m %H:%M')
+        return "СЕГОДНЯ"
+    return dt.strftime('%d.%m.%Y')
+
+
+def format_match_time_only(dt):
+    """Только время матча: '13:00'"""
+    if dt is None:
+        return ''
+    return dt.strftime('%H:%M')
 
 
 def check_forecasts(users, forecast_data):
@@ -62,13 +73,23 @@ def check_forecasts(users, forecast_data):
             if seconds_until > 0 and not_forecasted:
                 is_urgent = seconds_until < 3600
                 match_name = match.get('match_name', 'Матч')
-                time_str = format_match_time(match)
+                match_dt = parse_match_datetime(match)
+                time_str = format_match_time_only(match_dt)
+                date_label = format_match_date_label(match_dt)
                 match_line = f"{time_str} {match_name}" if time_str else match_name
+
                 for site_user_id in not_forecasted:
                     site_user_id = int(site_user_id)
                     if site_user_id not in users_missing:
-                        users_missing[site_user_id] = {'matches': [], 'match_ids': [], 'is_urgent': False}
-                    users_missing[site_user_id]['matches'].append(match_line)
+                        users_missing[site_user_id] = {
+                            'matches_by_date': {},  # { "СЕГОДНЯ": ["13:00 Водник - Родина"], ... }
+                            'match_ids': [],
+                            'is_urgent': False
+                        }
+                    # Добавляем матч в группу по дате
+                    if date_label not in users_missing[site_user_id]['matches_by_date']:
+                        users_missing[site_user_id]['matches_by_date'][date_label] = []
+                    users_missing[site_user_id]['matches_by_date'][date_label].append(match_line)
                     users_missing[site_user_id]['match_ids'].append(int(match.get('match_id', 0)))
                     if is_urgent:
                         users_missing[site_user_id]['is_urgent'] = True
@@ -86,19 +107,34 @@ def check_forecasts(users, forecast_data):
                 continue
 
             urgency = "🔥 СРОЧНО: " if data['is_urgent'] else ""
-            matches_list = "\n".join(data['matches'])
-            msg = (f"{urgency}📊 Вы не проставили прогнозы!\n\n🏆 {tournament_name}\n\n"
-                   f"Матчи без прогноза (время — МСК):\n{matches_list}\n\n🔗 Страница тура: {tournament_link}\n\n"
+
+            # ⭐ Формируем сообщение с группировкой по датам
+            matches_text = "Матчи без прогноза (время — МСК):\n\n"
+            # Сортируем даты: СЕГОДНЯ первая, потом по возрастанию
+            date_keys = list(data['matches_by_date'].keys())
+            if "СЕГОДНЯ" in date_keys:
+                date_keys.remove("СЕГОДНЯ")
+                date_keys.insert(0, "СЕГОДНЯ")
+
+            for date_label in date_keys:
+                matches_text += f"📅 {date_label}:\n"
+                for match_line in data['matches_by_date'][date_label]:
+                    matches_text += f"{match_line}\n"
+                matches_text += "\n"
+
+            msg = (f"{urgency}⚠️ Вы не проставили прогнозы!\n\n"
+                   f"🏆 {tournament_name}\n\n"
+                   f"{matches_text}"
+                   f"🔗 Страница тура: {tournament_link}\n\n"
                    f"Пожалуйста, сделайте свой выбор до начала игр.")
 
             keyboard = VkKeyboard(one_time=False)
-            keyboard.add_openlink_button(label='🔗 Перейти к прогнозам', link=tournament_link)
-            keyboard.add_line()
-            keyboard.add_button('🔙 В главное меню', color=VkKeyboardColor.SECONDARY)
+            keyboard.add_openlink_button(label='➡️ Перейти к турниру', link=tournament_link)
 
             send_message(vk_id, msg, keyboard.get_keyboard())
             mark_notification_sent(vk_id, 'forecast_reminder', event_id)
-            logger.info(f"[{vk_id}] Напоминание по турниру {tournament_id} ({len(data['matches'])} матчей)")
+            logger.info(f"[{vk_id}] Напоминание по турниру {tournament_id} ({len(data['match_ids'])} матчей)")
+            bot_stats.mark_check('forecasts')
 
 
 def check_chat_messages(users, chat_data):
@@ -125,6 +161,7 @@ def check_chat_messages(users, chat_data):
             send_message(vk_id, msg)
             mark_notification_sent(vk_id, 'chat_unread', event_id)
             logger.info(f"[{vk_id}] Уведомление о чате команды {team_name}")
+            bot_stats.mark_check('chat')
 
 
 def check_fantasy(users, fantasy_data):
@@ -168,12 +205,11 @@ def check_fantasy(users, fantasy_data):
                        f"⏰ Дедлайн: {day_deadline} (МСК)\n\n"
                        f"🔗 Управление командой: https://trubnik.info/fantasy")
                 keyboard = VkKeyboard(one_time=False)
-                keyboard.add_openlink_button(label='🔗 Перейти в фэнтези', link='https://trubnik.info/fantasy')
-                keyboard.add_line()
-                keyboard.add_button('🔙 В главное меню', color=VkKeyboardColor.SECONDARY)
+                keyboard.add_openlink_button(label='➡️ Перейти в фэнтези', link='https://trubnik.info/fantasy')
                 send_message(vk_id, msg, keyboard.get_keyboard())
                 mark_notification_sent(vk_id, 'fantasy_reminder', event_id)
                 logger.info(f"[{vk_id}] Фэнтези-уведомление ({msg_type}, за {hours}ч), тур {day_num}")
+                bot_stats.mark_check('fantasy')
 
     if data.get('not_submitted'):
         process_list(data['not_submitted'], 'not_submitted', "Ваша команда собрана, но не заявлена!")
@@ -194,15 +230,12 @@ def scheduler_loop():
                 if now - last_run['chat'] >= CHAT_INTERVAL:
                     check_chat_messages(users, get_chat_messages())
                     last_run['chat'] = now
-                    bot_stats.mark_check('chat')
                 if now - last_run['forecasts'] >= FORECAST_INTERVAL:
                     check_forecasts(users, get_forecasts())
                     last_run['forecasts'] = now
-                    bot_stats.mark_check('forecasts')
                 if now - last_run['fantasy'] >= FANTASY_INTERVAL:
                     check_fantasy(users, get_fantasy_teams())
                     last_run['fantasy'] = now
-                    bot_stats.mark_check('fantasy')
                 if now - last_cleanup >= 86400:
                     cleanup_old_history(days=30)
                     last_cleanup = now
