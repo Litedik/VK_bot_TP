@@ -1,4 +1,5 @@
 # bot.py - Основная логика VK-бота (+ админ-панель: Статус, Пользователи, уведомления админам)
+# ⭐ Принудительная проверка подписки при каждом входе в меню
 
 from datetime import datetime
 from vk_api.longpoll import VkLongPoll, VkEventType
@@ -238,10 +239,26 @@ def main():
             state = get_user_state(user_id)
             text_lower = text.lower()
 
+            # ⭐ ПРИНУДИТЕЛЬНАЯ ПРОВЕРКА ПОДПИСКИ ПРИ КАЖДОМ ВХОДЕ В МЕНЮ
             if text_lower in ['/start', 'в меню', '🏠 в меню', 'меню', 'начало', 'старт', '🏠в меню', '🔙 назад в меню', '🔙 в главное меню', 'в главное меню']:
                 if is_user_linked(user_id):
-                    set_user_state(user_id, STATE_LINKED)
-                    show_main_screen(user_id)
+                    # Пользователь привязан — ПРОВЕРЯЕМ подписку
+                    if check_subscription(user_id):
+                        logger.info(f"[{user_id}] Подписка подтверждена, показываем меню")
+                        set_user_state(user_id, STATE_LINKED)
+                        show_main_screen(user_id)
+                    else:
+                        # ⭐ Отписался — блокируем и просим подписаться снова
+                        logger.warning(f"[{user_id}] ПОЛЬЗОВАТЕЛЬ ОТПИСАЛСЯ — блокируем доступ")
+                        set_user_state(user_id, STATE_CHECK_SUB)
+                        send_message(
+                            user_id,
+                            f"⚠️ Вы отписались от нашей группы.\n\n"
+                            f"Чтобы продолжить пользоваться ботом, подпишитесь снова:\n"
+                            f"{GROUP_LINK}\n\n"
+                            f"После подписки нажмите кнопку ниже.",
+                            create_subscription_keyboard()
+                        )
                 elif state in [STATE_CHECK_SUB, STATE_WAIT_CODE]:
                     show_subscription_screen(user_id) if state == STATE_CHECK_SUB else show_link_screen(user_id)
                 else:
@@ -277,10 +294,29 @@ def main():
                         set_user_state(user_id, STATE_LINKED)
                         logger.info(f"[{user_id}] 🎉 УСПЕШНАЯ ПРИВЯЗКА: site_id={site_id}")
                         notify_admins_link(user_id, site_id, site_name)
+
+                        # Клавиатура со ссылкой на профиль + меню
+                        from config import SITE_PROFILE_URL
+                        profile_url = SITE_PROFILE_URL.replace('{site_id}', str(site_id))
+                        keyboard = VkKeyboard(one_time=False)
+                        keyboard.add_openlink_button(label='👤 Мой профиль на сайте', link=profile_url)
+                        keyboard.add_line()
+                        if is_admin(user_id):
+                            keyboard.add_button('⚙️ Настройки уведомлений', color=VkKeyboardColor.SECONDARY)
+                            keyboard.add_line()
+                            keyboard.add_button('🔗 Мой профиль', color=VkKeyboardColor.SECONDARY)
+                            keyboard.add_line()
+                            keyboard.add_button('📊 Статус', color=VkKeyboardColor.PRIMARY)
+                            keyboard.add_button('👥 Пользователи', color=VkKeyboardColor.PRIMARY)
+                        else:
+                            keyboard.add_button('⚙️ Настройки уведомлений', color=VkKeyboardColor.SECONDARY)
+                            keyboard.add_line()
+                            keyboard.add_button('🔗 Мой профиль', color=VkKeyboardColor.SECONDARY)
+
                         send_message(
                             user_id,
                             f"🎉 Готово, {site_name}!\n\nВаш аккаунт успешно связан с сайтом.\n🆔 Ваш ID на сайте: {site_id}\n\nТеперь вам доступны персональные уведомления!",
-                            main_keyboard_for(user_id)
+                            keyboard.get_keyboard()
                         )
                     else:
                         send_message(user_id, "❌ Не удалось сохранить данные.", create_link_keyboard())
@@ -367,14 +403,10 @@ def main():
                 else:
                     show_fantasy_reminders_screen(user_id)
             elif state == STATE_UNLINK_CONFIRM:
-                # ⭐ ДЕТАЛЬНОЕ ЛОГИРОВАНИЕ для диагностики
                 logger.info(f"[{user_id}] === UNLINK_CONFIRM ===")
                 logger.info(f"[{user_id}] Получен текст: '{text}'")
                 logger.info(f"[{user_id}] Текст lower: '{text_lower}'")
-                logger.info(f"[{user_id}] Длина текста: {len(text)}")
-                logger.info(f"[{user_id}] Байты текста: {text.encode('utf-8')}")
-                
-                # Надёжное распознавание: ищем подстроку "отвязать" или "да"
+
                 should_unlink = False
                 if 'отвязать' in text_lower:
                     should_unlink = True
@@ -385,30 +417,27 @@ def main():
                 elif 'да' in text_lower and len(text_lower) <= 10:
                     should_unlink = True
                     logger.info(f"[{user_id}] Распознано: содержит 'да' (короткий текст)")
-                
+
                 if should_unlink:
                     logger.info(f"[{user_id}] Начинаем процедуру отвязки...")
-                    
-                    # 1. Получаем данные пользователя ДО удаления
                     user_data = get_linked_user_by_vk_id(user_id)
                     if user_data:
                         logger.info(f"[{user_id}] Данные найдены: site_id={user_data['site_id']}, site_name={user_data['site_name']}")
                     else:
                         logger.warning(f"[{user_id}] Данные пользователя НЕ найдены в БД!")
-                    
-                    # 2. Удаляем из БД бота
+
                     try:
                         delete_user_data(user_id)
                         logger.info(f"[{user_id}] ✅ Данные удалены из БД бота")
                     except Exception as e:
                         logger.error(f"[{user_id}] ❌ Ошибка удаления из БД: {e}", exc_info=True)
-                    
-                    # 3. Вызываем API сайта
+
+                    success = False
+                    msg = ''
                     if user_data:
                         try:
                             success, msg, affected = unlink_account_on_site('vk', user_id)
                             logger.info(f"[{user_id}] Ответ сайта: success={success}, msg='{msg}', affected={affected}")
-                            
                             if success:
                                 logger.info(f"[{user_id}] ✅ Сайт очистил vk_id (строк: {affected})")
                             else:
@@ -416,15 +445,13 @@ def main():
                         except Exception as e:
                             logger.error(f"[{user_id}] ❌ Исключение при вызове сайта: {e}", exc_info=True)
                             success, msg = False, str(e)
-                        
-                        # 4. Уведомляем админов
+
                         try:
                             notify_admins_unlink(user_id, user_data['site_id'], user_data['site_name'])
                             logger.info(f"[{user_id}] Админы уведомлены")
                         except Exception as e:
                             logger.error(f"[{user_id}] Ошибка уведомления админов: {e}")
-                        
-                        # 5. Ответ пользователю
+
                         if success:
                             send_message(user_id, "✅ Ваш аккаунт успешно отвязан. Все данные удалены из бота и сайта.", create_consent_keyboard())
                         else:
@@ -432,7 +459,6 @@ def main():
                     else:
                         send_message(user_id, "❌ Не удалось найти данные вашего аккаунта.", create_consent_keyboard())
                 else:
-                    # Отмена или другой текст
                     logger.info(f"[{user_id}] Отмена отвязки (текст не распознан как подтверждение)")
                     set_user_state(user_id, STATE_LINKED)
                     show_main_screen(user_id)
